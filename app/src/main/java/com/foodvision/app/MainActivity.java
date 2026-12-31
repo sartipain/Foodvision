@@ -1,3 +1,4 @@
+
 package com.foodvision.app;
 
 import android.Manifest;
@@ -11,9 +12,11 @@ import android.hardware.camera2.CaptureRequest;
 import android.os.Bundle;
 import android.view.Surface;
 import android.view.TextureView;
-import android.view.View;
 import android.graphics.SurfaceTexture;
 import android.widget.*;
+import android.view.ViewGroup;
+import android.graphics.Color;
+
 import java.util.Arrays;
 
 public class MainActivity extends Activity {
@@ -22,6 +25,7 @@ public class MainActivity extends Activity {
     CameraDevice camera;
     TextView status;
     LinearLayout checklist;
+
     boolean hindi = false;
     boolean[] checked = new boolean[4];
 
@@ -39,46 +43,134 @@ public class MainActivity extends Activity {
         "दिखने वाले कीड़े"
     };
 
+    int dp(float value) {
+        return (int) (value *
+            getResources().getDisplayMetrics().density + 0.5f);
+    }
+
     @Override
     public void onCreate(Bundle state) {
         super.onCreate(state);
 
+        // Main screen
         LinearLayout layout = new LinearLayout(this);
-        layout.setOrientation(1);
-        layout.setPadding(20, 20, 20, 20);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        layout.setPadding(dp(16), dp(12), dp(16), dp(12));
         layout.setBackgroundColor(0xff10251e);
+
+        // Responsive header
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(android.view.Gravity.CENTER_VERTICAL);
 
         TextView title = new TextView(this);
         title.setText("🌿 FOODVISION");
-        title.setTextSize(28);
+        title.setTextSize(23);
+        title.setSingleLine(true);
         title.setTextColor(0xff91e3ac);
-        layout.addView(title);
+
+        header.addView(title,
+            new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1
+            ));
 
         Button language = new Button(this);
         language.setText("English / हिन्दी");
-        layout.addView(language);
+        language.setTextSize(12);
+        language.setAllCaps(false);
 
+        header.addView(language,
+            new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ));
+
+        layout.addView(header);
+
+        // Scrollable content
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setVerticalScrollBarEnabled(true);
+
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(0, dp(12), 0, dp(16));
+
+        // Camera status
         status = new TextView(this);
         status.setText("Camera starting...");
-        status.setTextColor(-1);
-        layout.addView(status);
+        status.setTextSize(15);
+        status.setTextColor(Color.WHITE);
+
+        content.addView(status);
+
+        // Responsive camera height
+        float density = getResources()
+            .getDisplayMetrics().density;
+
+        float screenWidth =
+            getResources().getDisplayMetrics().widthPixels
+            / density;
+
+        int cameraHeight = dp(
+            Math.max(160,
+                Math.min(240, (screenWidth - 32) * 9 / 16))
+        );
 
         cameraView = new TextureView(this);
-        layout.addView(cameraView,
-            new LinearLayout.LayoutParams(-1, 0, 1));
+
+        LinearLayout.LayoutParams cameraParams =
+            new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                cameraHeight
+            );
+
+        cameraParams.setMargins(0, dp(10), 0, dp(16));
+
+        content.addView(cameraView, cameraParams);
+
+        // Safety checklist
+        TextView checkTitle = new TextView(this);
+        checkTitle.setText("Food Safety Inspection");
+        checkTitle.setTextSize(19);
+        checkTitle.setTextColor(0xff91e3ac);
+
+        content.addView(checkTitle);
 
         checklist = new LinearLayout(this);
-        checklist.setOrientation(1);
-        layout.addView(checklist);
+        checklist.setOrientation(LinearLayout.VERTICAL);
 
+        content.addView(checklist);
+
+        // Safety warning
         TextView warning = new TextView(this);
+
         warning.setText(
+            "IMPORTANT SAFETY NOTICE\n\n" +
             "Manual inspection only. This app cannot " +
             "detect hidden worms, germs or internal infection. " +
             "Clear appearance does not prove food safety."
         );
+
+        warning.setTextSize(14);
         warning.setTextColor(0xffffcc80);
-        layout.addView(warning);
+        warning.setPadding(
+            dp(12), dp(12), dp(12), dp(12)
+        );
+
+        content.addView(warning);
+
+        scroll.addView(content,
+            new ScrollView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ));
+
+        layout.addView(scroll,
+            new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                0, 1
+            ));
 
         setContentView(layout);
 
@@ -91,6 +183,7 @@ public class MainActivity extends Activity {
 
         cameraView.setSurfaceTextureListener(
             new TextureView.SurfaceTextureListener() {
+
                 public void onSurfaceTextureAvailable(
                     SurfaceTexture s, int w, int h) {
                     checkCamera();
@@ -118,15 +211,23 @@ public class MainActivity extends Activity {
             final int index = i;
 
             CheckBox box = new CheckBox(this);
+
             box.setText(hindi ? hindiText[i] : english[i]);
-            box.setTextColor(-1);
+            box.setTextColor(Color.WHITE);
+            box.setTextSize(15);
+            box.setMinHeight(dp(48));
+            box.setPadding(dp(4), dp(4), dp(4), dp(4));
             box.setChecked(checked[i]);
 
             box.setOnCheckedChangeListener(
                 (button, value) -> checked[index] = value
             );
 
-            checklist.addView(box);
+            checklist.addView(box,
+                new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ));
         }
     }
 
@@ -143,7 +244,9 @@ public class MainActivity extends Activity {
 
     @Override
     public void onRequestPermissionsResult(
-        int requestCode, String[] permissions, int[] results
+        int requestCode,
+        String[] permissions,
+        int[] results
     ) {
         super.onRequestPermissionsResult(
             requestCode, permissions, results
@@ -163,6 +266,7 @@ public class MainActivity extends Activity {
                 (CameraManager) getSystemService(CAMERA_SERVICE);
 
             for (String id : manager.getCameraIdList()) {
+
                 CameraCharacteristics characteristics =
                     manager.getCameraCharacteristics(id);
 
@@ -176,6 +280,7 @@ public class MainActivity extends Activity {
                     manager.openCamera(
                         id,
                         new CameraDevice.StateCallback() {
+
                             public void onOpened(CameraDevice device) {
                                 camera = device;
                                 startPreview();
@@ -191,6 +296,7 @@ public class MainActivity extends Activity {
                                 CameraDevice device, int error
                             ) {
                                 device.close();
+
                                 runOnUiThread(() ->
                                     status.setText("Camera error")
                                 );
@@ -198,6 +304,7 @@ public class MainActivity extends Activity {
                         },
                         null
                     );
+
                     return;
                 }
             }
@@ -217,6 +324,7 @@ public class MainActivity extends Activity {
             if (texture == null || camera == null) return;
 
             texture.setDefaultBufferSize(1280, 720);
+
             Surface surface = new Surface(texture);
 
             CaptureRequest.Builder request =
@@ -228,7 +336,9 @@ public class MainActivity extends Activity {
 
             camera.createCaptureSession(
                 Arrays.asList(surface),
+
                 new CameraCaptureSession.StateCallback() {
+
                     public void onConfigured(
                         CameraCaptureSession session
                     ) {
@@ -236,9 +346,11 @@ public class MainActivity extends Activity {
                             session.setRepeatingRequest(
                                 request.build(), null, null
                             );
+
                             runOnUiThread(() ->
                                 status.setText("Live rear camera")
                             );
+
                         } catch (Exception ignored) {}
                     }
 
@@ -250,6 +362,7 @@ public class MainActivity extends Activity {
                         );
                     }
                 },
+
                 null
             );
 
@@ -276,6 +389,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+
         if (cameraView != null && cameraView.isAvailable()
                 && camera == null) {
             checkCamera();
