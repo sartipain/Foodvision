@@ -171,8 +171,9 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 0, 1
             ));
-layout.setOnApplyWindowInsetsListener((v, insets) -> {
 
+        setContentView(layout);
+layout.setOnApplyWindowInsetsListener((v, insets) -> {
     int top = insets.getSystemWindowInsetTop();
     int bottom = insets.getSystemWindowInsetBottom();
 
@@ -185,8 +186,8 @@ layout.setOnApplyWindowInsetsListener((v, insets) -> {
 
     return insets;
 });
-        setContentView(layout);
 
+layout.requestApplyInsets();
         renderChecklist();
 
         language.setOnClickListener(v -> {
