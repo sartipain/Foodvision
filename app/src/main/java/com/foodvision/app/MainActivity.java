@@ -171,7 +171,20 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 0, 1
             ));
+layout.setOnApplyWindowInsetsListener((v, insets) -> {
 
+    int top = insets.getSystemWindowInsetTop();
+    int bottom = insets.getSystemWindowInsetBottom();
+
+    v.setPadding(
+        dp(16),
+        dp(12) + top,
+        dp(16),
+        dp(12) + bottom
+    );
+
+    return insets;
+});
         setContentView(layout);
 
         renderChecklist();
