@@ -10,6 +10,8 @@ import android.hardware.camera2.CameraDevice;
 import android.hardware.camera2.CameraCaptureSession;
 import android.hardware.camera2.CaptureRequest;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.Surface;
 import android.view.TextureView;
 import android.graphics.SurfaceTexture;
@@ -23,6 +25,14 @@ public class MainActivity extends Activity {
 
     TextureView cameraView;
     CameraDevice camera;
+    CameraCaptureSession previewSession;
+Surface previewSurface;
+
+Handler cameraHandler =
+    new Handler(Looper.getMainLooper());
+
+boolean cameraOpening = false;
+boolean activityResumed = false;
     TextView status;
     LinearLayout checklist;
 
@@ -245,168 +255,273 @@ layout.requestApplyInsets();
         }
     }
 
-    void checkCamera() {
-        if (checkSelfPermission(Manifest.permission.CAMERA)
-                == PackageManager.PERMISSION_GRANTED) {
-            openCamera();
-        } else {
-            requestPermissions(
-                new String[]{Manifest.permission.CAMERA}, 1
-            );
-        }
+    
+void checkCamera() {
+
+    if (!activityResumed ||
+        cameraView == null ||
+        !cameraView.isAvailable()) {
+        return;
     }
 
-    @Override
-    public void onRequestPermissionsResult(
-        int requestCode,
-        String[] permissions,
-        int[] results
-    ) {
-        super.onRequestPermissionsResult(
-            requestCode, permissions, results
-        );
+    if (camera != null || cameraOpening) return;
 
-        if (requestCode == 1 && results.length > 0
-                && results[0] == PackageManager.PERMISSION_GRANTED) {
-            openCamera();
+    if (checkSelfPermission(Manifest.permission.CAMERA)
+            != PackageManager.PERMISSION_GRANTED) {
+
+        requestPermissions(
+            new String[]{Manifest.permission.CAMERA}, 1
+        );
+        return;
+    }
+
+    openCamera();
+}
+
+@Override
+public void onRequestPermissionsResult(
+    int requestCode,
+    String[] permissions,
+    int[] results
+) {
+    super.onRequestPermissionsResult(
+        requestCode, permissions, results
+    );
+
+    if (requestCode == 1) {
+
+        if (results.length > 0 &&
+            results[0] == PackageManager.PERMISSION_GRANTED) {
+
+            checkCamera();
+
         } else {
             status.setText("Camera permission required");
         }
     }
+}
 
-    void openCamera() {
-        try {
-            CameraManager manager =
-                (CameraManager) getSystemService(CAMERA_SERVICE);
+void openCamera() {
 
-            for (String id : manager.getCameraIdList()) {
+    if (cameraOpening || camera != null) return;
 
-                CameraCharacteristics characteristics =
-                    manager.getCameraCharacteristics(id);
+    cameraOpening = true;
 
-                Integer facing = characteristics.get(
-                    CameraCharacteristics.LENS_FACING
-                );
+    try {
 
-                if (facing != null &&
-                    facing == CameraCharacteristics.LENS_FACING_BACK) {
+        CameraManager manager =
+            (CameraManager) getSystemService(CAMERA_SERVICE);
 
-                    manager.openCamera(
-                        id,
-                        new CameraDevice.StateCallback() {
+        String rearCameraId = null;
 
-                            public void onOpened(CameraDevice device) {
-                                camera = device;
-                                startPreview();
-                            }
+        for (String id : manager.getCameraIdList()) {
 
-                            public void onDisconnected(
-                                CameraDevice device
-                            ) {
-                                device.close();
-                            }
+            CameraCharacteristics characteristics =
+                manager.getCameraCharacteristics(id);
 
-                            public void onError(
-                                CameraDevice device, int error
-                            ) {
-                                device.close();
+            Integer facing = characteristics.get(
+                CameraCharacteristics.LENS_FACING
+            );
 
-                                runOnUiThread(() ->
-                                    status.setText("Camera error")
-                                );
-                            }
-                        },
-                        null
-                    );
+            if (facing != null &&
+                facing == CameraCharacteristics.LENS_FACING_BACK) {
 
-                    return;
-                }
+                rearCameraId = id;
+                break;
             }
+        }
 
+        if (rearCameraId == null) {
+            cameraOpening = false;
             status.setText("Rear camera unavailable");
-
-        } catch (Exception e) {
-            status.setText("Camera unavailable");
+            return;
         }
-    }
 
-    void startPreview() {
-        try {
-            SurfaceTexture texture =
-                cameraView.getSurfaceTexture();
+        status.setText("Opening camera...");
 
-            if (texture == null || camera == null) return;
+        manager.openCamera(
+            rearCameraId,
 
-            texture.setDefaultBufferSize(1280, 720);
+            new CameraDevice.StateCallback() {
 
-            Surface surface = new Surface(texture);
+                @Override
+                public void onOpened(CameraDevice device) {
 
-            CaptureRequest.Builder request =
-                camera.createCaptureRequest(
-                    CameraDevice.TEMPLATE_PREVIEW
-                );
+                    cameraOpening = false;
 
-            request.addTarget(surface);
+                    if (!activityResumed ||
+                        cameraView == null ||
+                        !cameraView.isAvailable()) {
 
-            camera.createCaptureSession(
-                Arrays.asList(surface),
-
-                new CameraCaptureSession.StateCallback() {
-
-                    public void onConfigured(
-                        CameraCaptureSession session
-                    ) {
-                        try {
-                            session.setRepeatingRequest(
-                                request.build(), null, null
-                            );
-
-                            runOnUiThread(() ->
-                                status.setText("Live rear camera")
-                            );
-
-                        } catch (Exception ignored) {}
+                        device.close();
+                        return;
                     }
 
-                    public void onConfigureFailed(
-                        CameraCaptureSession session
-                    ) {
-                        runOnUiThread(() ->
-                            status.setText("Preview failed")
+                    camera = device;
+                    startPreview();
+                }
+
+                @Override
+                public void onDisconnected(CameraDevice device) {
+
+                    device.close();
+
+                    if (camera == device) {
+                        closeCamera();
+                    }
+
+                    status.setText("Camera disconnected");
+                }
+
+                @Override
+                public void onError(
+                    CameraDevice device, int error
+                ) {
+
+                    device.close();
+
+                    if (camera == device) {
+                        closeCamera();
+                    }
+
+                    cameraOpening = false;
+                    status.setText("Camera error: " + error);
+                }
+            },
+
+            cameraHandler
+        );
+
+    } catch (Exception e) {
+
+        cameraOpening = false;
+        status.setText("Camera unavailable: " + e.getMessage());
+    }
+}
+
+void startPreview() {
+
+    try {
+
+        if (camera == null ||
+            cameraView == null ||
+            !cameraView.isAvailable()) {
+            return;
+        }
+
+        SurfaceTexture texture =
+            cameraView.getSurfaceTexture();
+
+        if (texture == null) return;
+
+        texture.setDefaultBufferSize(1280, 720);
+
+        previewSurface = new Surface(texture);
+
+        CaptureRequest.Builder request =
+            camera.createCaptureRequest(
+                CameraDevice.TEMPLATE_PREVIEW
+            );
+
+        request.addTarget(previewSurface);
+
+        CameraDevice currentCamera = camera;
+
+        currentCamera.createCaptureSession(
+            Arrays.asList(previewSurface),
+
+            new CameraCaptureSession.StateCallback() {
+
+                @Override
+                public void onConfigured(
+                    CameraCaptureSession session
+                ) {
+
+                    if (camera != currentCamera ||
+                        !activityResumed ||
+                        !cameraView.isAvailable()) {
+
+                        session.close();
+                        return;
+                    }
+
+                    previewSession = session;
+
+                    try {
+
+                        session.setRepeatingRequest(
+                            request.build(),
+                            null,
+                            cameraHandler
                         );
+
+                        status.setText("Live rear camera");
+
+                    } catch (Exception e) {
+
+                        status.setText("Preview failed");
+                        closeCamera();
                     }
-                },
+                }
 
-                null
-            );
+                @Override
+                public void onConfigureFailed(
+                    CameraCaptureSession session
+                ) {
 
-        } catch (Exception e) {
-            runOnUiThread(() ->
-                status.setText("Preview unavailable")
-            );
-        }
-    }
+                    session.close();
+                    status.setText("Preview configuration failed");
+                }
+            },
 
-    void closeCamera() {
-        if (camera != null) {
-            camera.close();
-            camera = null;
-        }
-    }
+            cameraHandler
+        );
 
-    @Override
-    protected void onPause() {
-        super.onPause();
+    } catch (Exception e) {
+
+        status.setText("Preview unavailable");
         closeCamera();
     }
+}
 
-    @Override
-    protected void onResume() {
-        super.onResume();
+void closeCamera() {
 
-        if (cameraView != null && cameraView.isAvailable()
-                && camera == null) {
-            checkCamera();
-        }
+    if (previewSession != null) {
+        previewSession.close();
+        previewSession = null;
+    }
+
+    if (previewSurface != null) {
+        previewSurface.release();
+        previewSurface = null;
+    }
+
+    if (camera != null) {
+        camera.close();
+        camera = null;
+    }
+
+    cameraOpening = false;
+}
+
+@Override
+protected void onPause() {
+
+    activityResumed = false;
+
+    closeCamera();
+
+    super.onPause();
+}
+
+@Override
+protected void onResume() {
+
+    super.onResume();
+
+    activityResumed = true;
+
+    if (cameraView != null && cameraView.isAvailable()) {
+        checkCamera();
     }
 }
